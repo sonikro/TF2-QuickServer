@@ -166,6 +166,23 @@ RUN curl -L "${DODGEBALL_PLUGIN_URL}" -o "${DODGEBALL_PLUGIN_FILE_NAME}" \
   && mv "${PLUGIN_INSTALL_DIR}/addons/sourcemod/plugins/tfdb_pvb.smx" "${PLUGIN_INSTALL_DIR}/addons/sourcemod/plugins/disabled/tfdb_pvb.smx" \
   && rm -rf "${DODGEBALL_PLUGIN_FILE_NAME}" tfdb
 
+# 4v4 PASS Time (p4sstime) - plugin and gamedata only, from the official release.
+# No cfgs and no maps on purpose: the repo's pt_global_*.cfg exec rgl_pt_base and set
+# servercfgfile / sv_pure 2 / mp_tournament_whitelist, which would override this image's
+# 6v6 setup. The plugin gates itself on the map gamemode (p4sstime.sp, OnMapStart:
+# SetFailState when tf_gamemode_passtime is 0), so it only runs on pass_ maps and
+# unloads itself on every other map.
+ARG P4SSTIME_VERSION=v3.2.3
+ARG P4SSTIME_FILE_NAME=p4sstime.zip
+ARG P4SSTIME_URL=https://github.com/p4sstime/p4sstime-server-resources/releases/download/${P4SSTIME_VERSION}/${P4SSTIME_FILE_NAME}
+ARG P4SSTIME_CHECKSUM=ecf9971eb482ae0c928f56a7ae7d77deca680dc1a7bb1e5c7a21805c58b786ea
+RUN curl -L "${P4SSTIME_URL}" -o "${P4SSTIME_FILE_NAME}" \
+  && echo "${P4SSTIME_CHECKSUM}  ${P4SSTIME_FILE_NAME}" | sha256sum -c - \
+  && unzip -q -o "${P4SSTIME_FILE_NAME}" -d "${PLUGIN_INSTALL_DIR}/addons/sourcemod/" \
+  && rm "${P4SSTIME_FILE_NAME}" \
+  && test -s "${PLUGIN_INSTALL_DIR}/addons/sourcemod/plugins/p4sstime.smx" \
+  && test -s "${PLUGIN_INSTALL_DIR}/addons/sourcemod/gamedata/p4sstime.txt"
+
 
 # FBTF configs (latest version)
 ARG FBTF_CONFIGS_FILE_NAME=FBTF-Config-Files.zip
