@@ -167,10 +167,11 @@ RUN curl -L "${DODGEBALL_PLUGIN_URL}" -o "${DODGEBALL_PLUGIN_FILE_NAME}" \
   && rm -rf "${DODGEBALL_PLUGIN_FILE_NAME}" tfdb
 
 # 4v4 PASS Time (p4sstime) - plugin and gamedata only, from the official release.
-# No cfgs and no maps on purpose: the repo's pt_global_*.cfg exec rgl_pt_base and set
-# servercfgfile / sv_pure 2 / mp_tournament_whitelist, which would override this image's
-# 6v6 setup. The plugin gates itself on the map gamemode (p4sstime.sp, OnMapStart:
-# SetFailState when tf_gamemode_passtime is 0), so it only runs on pass_ maps and
+# Maps are deliberately out: the image already bakes the passtime map set. The cfgs
+# (pt_global_pug/official/cup + pt_pug_whitelist) live in variants/base/tf/cfg and are
+# refreshed from the same tag, and the entrypoint only execs DEFAULT_PASSTIME_CFG on
+# pass_ maps. The plugin gates itself on the map gamemode (p4sstime.sp, OnMapStart:
+# SetFailState when tf_gamemode_passtime is 0), so it runs on pass_ maps only and
 # unloads itself on every other map.
 ARG P4SSTIME_VERSION=v3.2.3
 ARG P4SSTIME_FILE_NAME=p4sstime.zip
