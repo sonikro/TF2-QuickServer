@@ -59,9 +59,11 @@ ARG COMP_FIXES_CHECKSUM=5ae2d191d62b567a1eb83d12de8e3d73903a518237dd782426c7a1b1
 # TF2 11267535 inserted a virtual into the game rules classes, moving every later vtable
 # slot up by one, so v1.18.2's RestartTournament hook lands on IsValveMap and its
 # SetWinningTeam call on TimerMayExpire. The override below is v1.18.2's gamedata with
-# those two offsets bumped (ldesgoui/tf2-comp-fixes#120); move both pins together.
-ARG COMP_FIXES_GAMEDATA_URL=https://raw.githubusercontent.com/Arie/tf2-comp-fixes/9a0abe414ee8e6dd1efebcf44040d3bfab1fa862/gamedata/tf2-comp-fixes.games.txt
-ARG COMP_FIXES_GAMEDATA_CHECKSUM=534da8d3e37995ee231d3fb40c44ca0c3798605c0b6267e6908e07d10fada0fd
+# those two offsets bumped (ldesgoui/tf2-comp-fixes#120), plus CTFFlameThrower::DeflectEntity
+# 430 -> 431: at 430 the sm_fix_reflect_self_damage hook lands on DeflectPlayer and never
+# fixes a reflected pipe or flare. Move both pins together.
+ARG COMP_FIXES_GAMEDATA_URL=https://raw.githubusercontent.com/Arie/tf2-comp-fixes/d62652bfcd3f73e056618e1dfdfb44f36523929e/gamedata/tf2-comp-fixes.games.txt
+ARG COMP_FIXES_GAMEDATA_CHECKSUM=9e00220f270c33ce7e0fde5c59790d8fb5bff06307fb94d019b8c67b0efed134
 RUN curl -L "${COMP_FIXES_URL}" -o "${COMP_FIXES_FILE_NAME}" \
   && echo "${COMP_FIXES_CHECKSUM}  ${COMP_FIXES_FILE_NAME}" | sha256sum -c \
   && unzip -q -o "${COMP_FIXES_FILE_NAME}" -d "${PLUGIN_INSTALL_DIR}/" \
@@ -128,6 +130,20 @@ ARG STAC_PLUGIN_URL=https://github.com/sapphonie/StAC-tf2/releases/download/${ST
 RUN curl -L "${STAC_PLUGIN_URL}" -o "${STAC_PLUGIN_FILE_NAME}" \
   && unzip -q -o "${STAC_PLUGIN_FILE_NAME}" -d "${PLUGIN_INSTALL_DIR}/addons/sourcemod/" \
   && rm "${STAC_PLUGIN_FILE_NAME}"
+
+# SourceTV Manager - StAC bundles v1.2, whose CHLTVServer::BroadcastLocalChat detour segfaults the
+# server on TF2 11267535+ as soon as a SourceTV spectator sends a chat message. v1.3-beta2 fixes it
+# (peace-maker/sourcetvmanager@b31e0b0); it must be unpacked after StAC to replace the bundled copy.
+ARG SOURCETVMANAGER_VERSION=v1.3-beta2
+ARG SOURCETVMANAGER_FILE_NAME=sourcetvmanager-sm1.12-linux-${SOURCETVMANAGER_VERSION}.tar.gz
+ARG SOURCETVMANAGER_URL=https://github.com/peace-maker/sourcetvmanager/releases/download/${SOURCETVMANAGER_VERSION}/${SOURCETVMANAGER_FILE_NAME}
+ARG SOURCETVMANAGER_CHECKSUM=17c4e83c2d5d8866c323814b7d8d48f94a697b806feff32ad5741cb24270dd8c
+RUN curl -L "${SOURCETVMANAGER_URL}" -o "${SOURCETVMANAGER_FILE_NAME}" \
+  && echo "${SOURCETVMANAGER_CHECKSUM}  ${SOURCETVMANAGER_FILE_NAME}" | sha256sum -c \
+  && tar -xzf "${SOURCETVMANAGER_FILE_NAME}" -C "${PLUGIN_INSTALL_DIR}/" \
+    addons/sourcemod/extensions/sourcetvmanager.ext.2.tf2.so \
+    addons/sourcemod/gamedata/sourcetvmanager.games.txt \
+  && rm "${SOURCETVMANAGER_FILE_NAME}"
 
 # Enhanced Match Timer (ozfortress)
 ARG EMT_VERSION=v1.5.2
@@ -221,7 +237,9 @@ RUN curl -L "${STEAMPAWN_URL}" -o "${STEAMPAWN_FILE_NAME}" \
 
 # Nothing later in this stage may unpack over the gamedata override; fail the build if one does.
 RUN grep -q '"linux" "215"' "${PLUGIN_INSTALL_DIR}/addons/sourcemod/gamedata/tf2-comp-fixes.games.txt" \
-  && grep -q '"linux" "167"' "${PLUGIN_INSTALL_DIR}/addons/sourcemod/gamedata/tf2-comp-fixes.games.txt"
+  && grep -q '"linux" "167"' "${PLUGIN_INSTALL_DIR}/addons/sourcemod/gamedata/tf2-comp-fixes.games.txt" \
+  && grep -q '"linux" "431"' "${PLUGIN_INSTALL_DIR}/addons/sourcemod/gamedata/tf2-comp-fixes.games.txt" \
+  && echo "cb86cb18d1250d08d6f352bd06c3639c473cfdad9884733fa7a69c2b7019ee3e  ${PLUGIN_INSTALL_DIR}/addons/sourcemod/extensions/sourcetvmanager.ext.2.tf2.so" | sha256sum -c
 
 # Stage 3 : Final image
 FROM steamcmd/steamcmd:ubuntu-22
