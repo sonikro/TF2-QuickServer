@@ -28,6 +28,13 @@ jobs:
     # create sockets there, so the TF2 install fails (ADR 0005). Move back once
     # the runner image ships Docker 29.4.3 or later.
     runs-on: ubuntu-24.04
+    env:
+      # Publishing stays tied to a push to main, as before.
+      PUSH_IMAGE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      # Pull requests import the layer cache but never overwrite it, and neither does a
+      # workflow_dispatch from a branch: `:buildcache` is a single shared tag per image.
+      WRITE_BUILD_CACHE: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+      CACHE_REF: type=registry,ref=${{ inputs.image-name }}:buildcache
 
     steps:
       - name: Checkout repository
@@ -35,9 +42,39 @@ jobs:
         with:
           lfs: true
 
-      # CMake is required for node-bzip2
-      - name: Install CMake
-        run: sudo apt-get update -y && sudo apt-get install -y cmake
+      # The 24.04 runner exposes a single 145 GB root with ~85 GB free, and no /mnt
+      # volume: the previous `docker image prune --all` + `docker builder prune -a`
+      # spent ~2 minutes per job reclaiming 2.5 GB that was never needed. Relocate the
+      # Docker data root only if a bigger volume turns up, and trim the preinstalled
+      # toolchains only when the chosen root is genuinely short on space.
+      - name: Prepare build disk
+        run: |
+          set -euo pipefail
+          df -h / /mnt 2>/dev/null || df -h /
+          root_gb=$(df -BG --output=avail / | tail -n 1 | tr -dc '0-9')
+          mnt_gb=$(df -BG --output=avail /mnt 2>/dev/null | tail -n 1 | tr -dc '0-9' || true)
+          data_root=/
+          if [[ "${mnt_gb:-0}" -ge 30 && "${mnt_gb:-0}" -gt "${root_gb:-0}" ]]; then
+            echo "::notice::Moving the Docker data root to /mnt (${mnt_gb} GB free vs ${root_gb} GB on /)."
+            sudo mkdir -p /mnt/docker
+            if [[ -s /etc/docker/daemon.json ]]; then
+              sudo jq '. + {"data-root": "/mnt/docker"}' /etc/docker/daemon.json | sudo tee /etc/docker/daemon.json.tmp > /dev/null
+              sudo mv /etc/docker/daemon.json.tmp /etc/docker/daemon.json
+            else
+              echo '{"data-root": "/mnt/docker"}' | sudo tee /etc/docker/daemon.json > /dev/null
+            fi
+            sudo systemctl restart docker
+            docker info --format 'Docker data root: {{.DockerRootDir}}'
+            data_root=/mnt/docker
+            root_gb=$mnt_gb
+          else
+            echo "::notice::Keeping the default Docker data root; ${root_gb} GB free on /."
+          fi
+          if [[ "${root_gb:-0}" -lt 30 ]]; then
+            echo "::notice::Only ${root_gb} GB free for an image plus its build cache; deleting preinstalled toolchains."
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          fi
+          df -h "${data_root}" || df -h /
 
       - name: Cache maps directory
         id: cache-maps
@@ -47,6 +84,11 @@ jobs:
           key: maps-${{ contains(inputs.variant-name, 'casual') && 'casual' || 'competitive' }}-${{ contains(inputs.variant-name, 'casual') && hashFiles('maps.casual.json') || hashFiles('maps.json') }}
           restore-keys: |
             maps-${{ contains(inputs.variant-name, 'casual') && 'casual' || 'competitive' }}-
+
+      # CMake is required for node-bzip2, which only the map downloader uses.
+      - name: Install CMake
+        if: steps.cache-maps.outputs.cache-hit != 'true'
+        run: sudo apt-get update -y && sudo apt-get install -y cmake
 
       - name: Use Node.js from .nvmrc
         if: steps.cache-maps.outputs.cache-hit != 'true'
@@ -68,20 +110,35 @@ jobs:
             npm run download:maps
           fi
 
-      - name: Show disk space before cleanup
-        run: df -h
+      - name: Login to Docker Hub
+        if: env.WRITE_BUILD_CACHE == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: node-cleanup
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          sudo docker image prune --all --force
-          sudo docker builder prune -a
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
-      - name: Show disk space after cleanup
-        run: df -h
-
+      # The registry cache backend needs a buildx builder: the default docker driver
+      # only supports it with the containerd image store, which the runner does not use.
+      # `load` keeps the image in the local daemon for the size and health checks below.
       - name: Build ${{ inputs.variant-name }} image
-        run: docker build -f ${{ inputs.dockerfile-path }} -t ${{ inputs.image-name }}:latest .
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ inputs.dockerfile-path }}
+          tags: ${{ inputs.image-name }}:latest
+          load: true
+          provenance: false
+          cache-from: ${{ env.CACHE_REF }}
+          cache-to: ${{ env.WRITE_BUILD_CACHE == 'true' && format('{0},mode=max', env.CACHE_REF) || '' }}
+
+      # The buildx content store plus the loaded image roughly double the peak footprint
+      # of the old `docker build`; print it so a future disk regression is visible here
+      # rather than as a mid-build "no space left on device".
+      - name: Report disk after build
+        run: df -h /
 
       - name: Check image size (OCI Container Instances limit)
         run: bash ./packages/scripts/check_image_size.sh ${{ inputs.image-name }}:latest
@@ -89,13 +146,6 @@ jobs:
       - name: Run container and check health
         run: bash ./packages/scripts/test_image.sh ${{ inputs.image-name }}:latest
 
-      - name: Login to Docker Hub
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
       - name: Push ${{ inputs.variant-name }} image
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: env.PUSH_IMAGE == 'true'
         run: docker push ${{ inputs.image-name }}:latest
