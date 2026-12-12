@@ -15,6 +15,14 @@ on:
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+
+concurrency:
+  # Every run publishes to the shared :latest and :buildcache tags, so consecutive
+  # pushes to main queue instead of racing each other. Pull-request runs are isolated
+  # and cancelling a superseded one keeps the fix-up push fast.
+  group: publish-variants-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build-fat-tf2-standard-competitive-i386:
