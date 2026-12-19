@@ -25,13 +25,16 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  build-tf2-base:
+  build_tf2_base:
+    name: build-tf2-base
     # Shares ADR 0005's runner pin: the base installs TF2 with 32-bit SteamCMD.
     runs-on: ubuntu-24.04
     env:
       BASE_IMAGE: sonikro/fat-tf2-base
     outputs:
-      image: ${{ steps.ref.outputs.image }}
+      # Only the tag crosses the job boundary: the full reference contains the
+      # Docker Hub username, which Actions masks and drops from job outputs.
+      tag: ${{ steps.ref.outputs.tag }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -83,14 +86,13 @@ jobs:
           set -euo pipefail
           if [[ ( "$EVENT_NAME" == "push" || "$EVENT_NAME" == "workflow_dispatch" ) && "$REF" == "refs/heads/main" ]]; then
             echo "push=true" >> "$GITHUB_OUTPUT"
-            echo "image=${BASE_IMAGE}:latest" >> "$GITHUB_OUTPUT"
+            echo "tag=latest" >> "$GITHUB_OUTPUT"
           elif [[ "$EVENT_NAME" == "pull_request" && "$PR_HEAD_REPO" == "$GITHUB_REPOSITORY" && "$ACTOR" != "dependabot[bot]" ]]; then
-            tag="pr-${PR_NUMBER}-${GITHUB_SHA::7}"
             echo "push=true" >> "$GITHUB_OUTPUT"
-            echo "image=${BASE_IMAGE}:${tag}" >> "$GITHUB_OUTPUT"
+            echo "tag=pr-${PR_NUMBER}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           else
             echo "push=false" >> "$GITHUB_OUTPUT"
-            echo "image=${BASE_IMAGE}:latest" >> "$GITHUB_OUTPUT"
+            echo "tag=latest" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Login to Docker Hub
@@ -108,32 +110,32 @@ jobs:
         with:
           context: .
           file: ./variants/tf2-base/Dockerfile
-          tags: ${{ steps.ref.outputs.image }}
+          tags: ${{ env.BASE_IMAGE }}:${{ steps.ref.outputs.tag }}
           push: ${{ steps.ref.outputs.push == 'true' }}
           provenance: false
           cache-from: type=registry,ref=${{ env.BASE_IMAGE }}:buildcache
           cache-to: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && format('type=registry,ref={0}:buildcache,mode=max', env.BASE_IMAGE) || '' }}
 
   build-fat-tf2-standard-competitive-i386:
-    needs: build-tf2-base
+    needs: build_tf2_base
     uses: ./.github/workflows/build-variant.yaml
     with:
       variant-name: fat-tf2-standard-competitive-i386
       dockerfile-path: ./variants/fat-standard-competitive-i386/Dockerfile
       image-name: sonikro/fat-tf2-standard-competitive-i386
-      base-image: ${{ needs.build-tf2-base.outputs.image }}
+      base-image: sonikro/fat-tf2-base:${{ needs.build_tf2_base.outputs.tag }}
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   build-fat-tf2-casual-i386:
-    needs: build-tf2-base
+    needs: build_tf2_base
     uses: ./.github/workflows/build-variant.yaml
     with:
       variant-name: fat-tf2-casual-i386
       dockerfile-path: ./variants/fat-casual-i386/Dockerfile
       image-name: sonikro/fat-tf2-casual-i386
-      base-image: ${{ needs.build-tf2-base.outputs.image }}
+      base-image: sonikro/fat-tf2-base:${{ needs.build_tf2_base.outputs.tag }}
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -161,13 +163,13 @@ jobs:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   build-fat-mge-tf:
-    needs: build-tf2-base
+    needs: build_tf2_base
     uses: ./.github/workflows/build-variant.yaml
     with:
       variant-name: fat-mge-tf
       dockerfile-path: ./variants/fat-mge-tf/Dockerfile
       image-name: sonikro/fat-mge-tf
-      base-image: ${{ needs.build-tf2-base.outputs.image }}
+      base-image: sonikro/fat-tf2-base:${{ needs.build_tf2_base.outputs.tag }}
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -209,7 +211,7 @@ jobs:
   publish-failure-notes:
     runs-on: ubuntu-latest
     needs:
-      - build-tf2-base
+      - build_tf2_base
       - build-fat-tf2-standard-competitive-i386
       - build-fat-tf2-casual-i386
       - build-fat-mge-tf
