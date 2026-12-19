@@ -1,0 +1,6 @@
+# The base image only consumes variants/base and tf2version.txt; keep the ~4 GB
+# maps/ directory and the rest of the repo out of its build context.
+*
+!variants
+!variants/**
+!tf2version.txt
