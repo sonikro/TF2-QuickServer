@@ -49,6 +49,12 @@ availability is controlled by two JSON files at the repo root.
 
 ## Docker Images (variants)
 
+All fat variants derive from `sonikro/fat-tf2-base` (`variants/tf2-base/Dockerfile`),
+which bakes the shared, TF2-version-dependent layers: runtime libraries, the
+SteamCMD TF2 install, SourceMod/MetaMod and the base scripts. Build it before a
+variant (`npm run build:fat:base`); a `tf2version.txt` or base change only
+rebuilds the base image, and variants add plugins, configs and maps on top.
+
 The repository builds a set of "fat" images (maps baked in, since OCI Container
 Instances do not support shared filesystems):
 
@@ -80,6 +86,8 @@ plugins, or server behavior):
 - [Source RCON Protocol](https://developer.valvesoftware.com/wiki/Source_RCON_Protocol)
 - [List of TF2 console commands and variables](https://developer.valvesoftware.com/wiki/List_of_Team_Fortress_2_console_commands_and_variables)
 
-The base image is `ghcr.io/melkortf/tf2-competitive`; its Dockerfile lives at
-https://github.com/melkortf/tf2-servers/blob/master/packages/tf2-competitive/Dockerfile
-and explains the underlying server image structure.
+The shared base image is `sonikro/fat-tf2-base`, built from
+`variants/tf2-base/Dockerfile`; the variant Dockerfiles only add their plugin
+stage, configs and maps on top of it. `melkortf/tf2-competitive`
+(https://github.com/melkortf/tf2-servers/blob/master/packages/tf2-competitive/Dockerfile)
+is the upstream reference this layout follows.
