@@ -180,6 +180,34 @@ describe('downloadMaps', () => {
     });
 
     describe('downloadMap fastdl mode', () => {
+        it('Given an uncompressed bsp URL When downloading in fastdl mode Then validates VBSP and stores bzip2 compressed map', async () => {
+            const { sut, outputDir } = makeSut();
+            const bspPayload = Buffer.concat([Buffer.from('VBSP'), Buffer.from('map-binary-content')]);
+            const mapUrl = 'https://fastdl.serveme.tf/maps/pass_bsp.bsp';
+            server.use(http.get(mapUrl, () => new HttpResponse(bspPayload, { status: 200 })));
+
+            await sut.downloadMap({ mapEntry: { name: 'pass_bsp', url: mapUrl }, outputDir, fastdlMode: true });
+
+            const compressed = readFileSync(join(outputDir, 'pass_bsp.bsp.bz2'));
+            expect(Buffer.from(bzip2.decompress(compressed))).toEqual(bspPayload);
+            expect(existsSync(join(outputDir, 'pass_bsp.bsp.bz2.tmp'))).toBe(false);
+            expect(existsSync(join(outputDir, 'pass_bsp.bsp.bz2.compressed.tmp'))).toBe(false);
+        });
+
+        it('Given a non-VBSP payload from a bsp URL When downloading in fastdl mode Then rejects and leaves no target or temp files', async () => {
+            const { sut, outputDir } = makeSut();
+            const mapUrl = 'https://fastdl.serveme.tf/maps/pass_bad_bsp.bsp';
+            server.use(http.get(mapUrl, () => new HttpResponse('<html>error</html>', { status: 200 })));
+
+            await expect(
+                sut.downloadMap({ mapEntry: { name: 'pass_bad_bsp', url: mapUrl }, outputDir, fastdlMode: true })
+            ).rejects.toThrow('Invalid VBSP payload for pass_bad_bsp');
+
+            expect(existsSync(join(outputDir, 'pass_bad_bsp.bsp.bz2'))).toBe(false);
+            expect(existsSync(join(outputDir, 'pass_bad_bsp.bsp.bz2.tmp'))).toBe(false);
+            expect(existsSync(join(outputDir, 'pass_bad_bsp.bsp.bz2.compressed.tmp'))).toBe(false);
+        });
+
         it('Given a compressed map URL When downloading in fastdl mode Then stores the raw bz2 payload', async () => {
             const { sut, outputDir } = makeSut();
             const compressed = bz2Bytes({ content: 'fastdl-map-content' });
@@ -222,9 +250,9 @@ describe('downloadMaps', () => {
 
         it.each([
             {
-                name: 'non-bz2 path',
-                url: 'https://fastdl.passtime.tf/maps/pass_uncompressed.bsp',
-                expectedMessage: 'FastDL mode requires a .bz2 URL for pass_uncompressed',
+                name: 'unsupported path extension',
+                url: 'https://fastdl.passtime.tf/maps/pass_uncompressed.zip',
+                expectedMessage: 'FastDL mode requires a .bz2 or .bsp URL for pass_uncompressed',
             },
             {
                 name: 'non-https URL',

@@ -142,11 +142,11 @@ This will create the `maps/` folder and download all maps listed in `maps.json`.
 
 ### FastDL-only maps
 
-Maps that should be available from the FastDL without being baked into the server images live in `maps.fastdl.json`. Entries point directly at compressed HTTPS `.bsp.bz2` files on an allowed host (`fastdl.passtime.tf`, `maps.sonikro.com`, `fastdl.serveme.tf`):
+Maps that should be available from the FastDL without being baked into the server images live in `maps.fastdl.json`. Entries point directly at HTTPS `.bsp.bz2` or `.bsp` files on an allowed host (`fastdl.passtime.tf`, `maps.sonikro.com`, `fastdl.serveme.tf`); `.bsp` files are compressed to `.bsp.bz2` on download:
 
 ```json
 [
-  { "name": "pass_arena2_b17", "url": "https://fastdl.passtime.tf/maps/pass_arena2_b17.bsp.bz2" }
+  { "name": "pass_arena2_b17", "url": "https://fastdl.serveme.tf/maps/pass_arena2_b17.bsp" }
 ]
 ```
 

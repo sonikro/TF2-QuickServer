@@ -118,11 +118,11 @@ const getDownloadUrls = (params: { mapEntry: MapEntry; mapName: string; fastdlMo
 
     const parsedUrls = candidateUrls.map(url => parseDownloadUrl({ url, mapName }));
     const selectedUrls = fastdlMode
-        ? parsedUrls.filter(parsedUrl => parsedUrl.pathname.endsWith('.bz2'))
+        ? parsedUrls.filter(parsedUrl => parsedUrl.pathname.endsWith('.bz2') || parsedUrl.pathname.endsWith('.bsp'))
         : parsedUrls;
 
     if (fastdlMode && selectedUrls.length === 0) {
-        throw new Error(`FastDL mode requires a .bz2 URL for ${mapName}`);
+        throw new Error(`FastDL mode requires a .bz2 or .bsp URL for ${mapName}`);
     }
 
     for (const parsedUrl of selectedUrls) {
@@ -150,6 +150,18 @@ const extractBz2 = async (params: { source: string; destination: string }): Prom
     const decompressed = bzip2.decompress(sourceBytes);
     fs.writeFileSync(destination, decompressed);
     console.log(`Decompressed ${source} to ${destination}`);
+};
+
+const isVbspFile = (params: { filePath: string }): boolean => {
+    const { filePath } = params;
+    const fileDescriptor = fs.openSync(filePath, 'r');
+    try {
+        const header = Buffer.alloc(4);
+        const bytesRead = fs.readSync(fileDescriptor, header, 0, 4, 0);
+        return bytesRead === 4 && header.toString('ascii') === 'VBSP';
+    } finally {
+        fs.closeSync(fileDescriptor);
+    }
 };
 
 const isBzip2File = (params: { filePath: string }): boolean => {
@@ -313,12 +325,33 @@ export const downloadMap = async (params: DownloadMapParams): Promise<void> => {
         }
 
         if (fastdlMode) {
-            if (!isBzip2File({ filePath: tempFilePath })) {
+            if (urlPathname.endsWith('.bz2')) {
+                if (!isBzip2File({ filePath: tempFilePath })) {
+                    removeFileIfExists({ filePath: tempFilePath });
+                    console.error(`Error storing ${mapName}.bsp.bz2: Invalid bzip2 payload for ${mapName}`);
+                    throw new MapDownloadValidationError(`Invalid bzip2 payload for ${mapName}`);
+                }
+                fs.renameSync(tempFilePath, filePath);
+            } else {
+                if (!isVbspFile({ filePath: tempFilePath })) {
+                    removeFileIfExists({ filePath: tempFilePath });
+                    console.error(`Error storing ${mapName}.bsp.bz2: Invalid VBSP payload for ${mapName}`);
+                    throw new MapDownloadValidationError(`Invalid VBSP payload for ${mapName}`);
+                }
+                const compressedFilePath = `${filePath}.compressed.tmp`;
+                try {
+                    console.log(`Compressing ${mapName}.bsp to ${mapName}.bsp.bz2...`);
+                    const compressed = Buffer.from(bzip2.compress(fs.readFileSync(tempFilePath)));
+                    fs.writeFileSync(compressedFilePath, compressed);
+                    fs.renameSync(compressedFilePath, filePath);
+                } catch (error) {
+                    removeFileIfExists({ filePath: compressedFilePath });
+                    removeFileIfExists({ filePath: tempFilePath });
+                    console.error(`Error compressing ${mapName}.bsp:`, (error as Error).message);
+                    throw error;
+                }
                 removeFileIfExists({ filePath: tempFilePath });
-                console.error(`Error storing ${mapName}.bsp.bz2: Invalid bzip2 payload for ${mapName}`);
-                throw new MapDownloadValidationError(`Invalid bzip2 payload for ${mapName}`);
             }
-            fs.renameSync(tempFilePath, filePath);
             console.log(`Download completed: ${mapName}.bsp.bz2`);
             return;
         }
