@@ -7,6 +7,7 @@ on:
       - main
     paths:
       - "maps.json"
+      - "maps.fastdl.json"
       - ".github/workflows/sync-fastdl.yaml"
       - "maps/**"
   workflow_dispatch:
@@ -41,7 +42,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: fastdl/
-          key: fastdl-${{ hashFiles('maps.json') }}
+          key: fastdl-${{ hashFiles('maps.json', 'maps.fastdl.json') }}
           restore-keys: |
             fastdl-
 
@@ -57,6 +58,10 @@ jobs:
       - name: Download maps
         if: steps.cache-maps.outputs.cache-hit != 'true'
         run: npm run download:maps
+
+      - name: Download FastDL-only maps
+        if: steps.cache-fastdl.outputs.cache-hit != 'true'
+        run: npm run download:fastdl
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v5
