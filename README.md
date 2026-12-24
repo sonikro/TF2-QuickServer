@@ -140,6 +140,24 @@ This will create the `maps/` folder and download all maps listed in `maps.json`.
 > Maps are gitignored and stored in a local `maps` folder.
 > The [mapdownloader plugin](https://github.com/spiretf/mapdownloader) is also included and will attempt to fetch missing maps dynamically if needed.
 
+### FastDL-only maps
+
+Maps that should be available from the FastDL without being baked into the server images live in `maps.fastdl.json`. Entries point directly at compressed HTTPS `.bsp.bz2` files on an allowed host (`fastdl.passtime.tf`, `maps.sonikro.com`, `fastdl.serveme.tf`):
+
+```json
+[
+  { "name": "pass_arena2_b17", "url": "https://fastdl.passtime.tf/maps/pass_arena2_b17.bsp.bz2" }
+]
+```
+
+Download them locally with:
+
+```bash
+npm run download:fastdl
+```
+
+This writes the compressed files directly to `fastdl/maps/`. The `Sync Maps to FastDL S3` workflow downloads them when `maps.fastdl.json` changes and uploads them with the existing sync, which never deletes existing objects from the bucket. `maps.json` and the variant images are unchanged.
+
 ---
 
 ## Deploy Multi-Cloud Infrastructure

@@ -18,6 +18,7 @@
     "gen:openapi": "tsx ./packages/scripts/generateOpenApiSpec.ts",
     "download:maps": "tsx ./packages/scripts/downloadMaps.ts",
     "download:maps:casual": "tsx ./packages/scripts/downloadMaps.ts casual",
+    "download:fastdl": "tsx ./packages/scripts/downloadMaps.ts --fastdl",
     "sync:fastdl": "tsx ./packages/scripts/syncFastDL.ts",
     "migration:run": "knex --knexfile knexfile.ts migrate:latest",
     "migration:create": "knex --knexfile knexfile.ts migrate:make",

@@ -7,6 +7,7 @@
   "private": true,
   "scripts": {
     "download:maps": "tsx ./downloadMaps.ts",
+    "download:fastdl": "tsx ./downloadMaps.ts --fastdl",
     "sync:fastdl": "tsx ./syncFastDL.ts",
     "gen:openapi": "tsx ./generateOpenApiSpec.ts"
   },

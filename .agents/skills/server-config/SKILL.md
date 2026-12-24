@@ -1,12 +1,13 @@
 ---
 name: server-config
-description: "Use when working on TF2 server configuration and packaging — variants/** (Dockerfiles, tf/cfg, SourceMod plugins), maps.json, maps.casual.json, or the enforced_cvars.cfg entrypoint processing. Covers map list management and download commands, the variants/base layout, the five fat Docker images, and the canonical Valve TF2 server references. Do not use for code in packages/ or src/."
+description: "Use when working on TF2 server configuration and packaging — variants/** (Dockerfiles, tf/cfg, SourceMod plugins), maps.json, maps.casual.json, maps.fastdl.json, or the enforced_cvars.cfg entrypoint processing. Covers map list management and download commands, the variants/base layout, the five fat Docker images, and the canonical Valve TF2 server references. Do not use for code in packages/ or src/."
 ---
 
 # TF2 Server Configuration & Fat Images
 
 All server configuration is managed as Docker files under `variants/`, and map
-availability is controlled by two JSON files at the repo root.
+availability is controlled by three JSON manifests at the repo root
+(`maps.json`, `maps.casual.json`, `maps.fastdl.json`).
 
 ## Maps Management
 
@@ -14,8 +15,13 @@ availability is controlled by two JSON files at the repo root.
   Ultiduo, Passtime, MGE, Dodgeball, Arena).
 - `maps.casual.json` defines casual/pub-style maps (Payload, Control Points,
   KOTH).
+- `maps.fastdl.json` defines FastDL-only maps (compressed `.bsp.bz2` URLs)
+  that are downloaded to `fastdl/maps/` and synced to S3 without being baked
+  into any server image.
 - Download maps with `npm run download:maps` (reads `maps.json`) or
   `npm run download:maps:casual` (reads `maps.casual.json`).
+- Download FastDL-only maps with `npm run download:fastdl` (reads
+  `maps.fastdl.json`, writes raw `.bsp.bz2` files to `fastdl/maps/`).
 - The CI workflow (`build-variant.yaml`) picks the file by variant name: if it
   contains "casual" it uses `maps.casual.json`, otherwise `maps.json`.
 - Maps have two formats:
